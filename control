@@ -1,0 +1,10 @@
+Package: com.h4x.whoscallfix
+Name: WhoscallFix
+Version: 1.0.0
+Architecture: iphoneos-arm
+Section: Tweaks
+Maintainer: h4x
+Author: h4x
+Depends: firmware (>= 16.0), firmware (<< 17.0)
+Recommends: dev.px86.encore-lite
+Description: Fix the launch crash of Whoscall built for iOS 18 on iOS 16 with Encore Lite

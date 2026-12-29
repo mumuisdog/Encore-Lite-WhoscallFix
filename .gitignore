@@ -1,0 +1,11 @@
+.theos/
+packages/
+dist/
+out/
+pkg/
+.DS_Store
+*.ipa
+*.ips
+*.log
+*.deb
+*.dylib

@@ -1,0 +1,72 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a Release (發布到 Releases)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  THEOS_COMMIT: 2ca47f3a9f40a39fc0f0d4c582adf6b4ddf21b0e
+  SDKS_COMMIT: 87295f1333980f7d0d6f69a0c6ba57fa11fe5c6d
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential fakeroot rsync curl perl git libxml2 libtinfo6 xz-utils zstd
+
+      - name: Set up Theos
+        run: |
+          export THEOS="$RUNNER_TEMP/theos"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          git init -q "$THEOS"
+          git -C "$THEOS" fetch -q --depth 1 https://github.com/roothide/theos.git "$THEOS_COMMIT"
+          git -C "$THEOS" checkout -q FETCH_HEAD
+          git -C "$THEOS" submodule update -q --init --recursive --depth 1
+          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
+          curl -fsSL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz -o "$RUNNER_TEMP/toolchain.tar.xz"
+          tar -xJf "$RUNNER_TEMP/toolchain.tar.xz" -C "$THEOS/toolchain"
+          sdks="$RUNNER_TEMP/sdks"
+          git init -q "$sdks"
+          git -C "$sdks" sparse-checkout set iPhoneOS16.5.sdk
+          git -C "$sdks" remote add origin https://github.com/theos/sdks.git
+          git -C "$sdks" fetch -q --depth 1 --filter=blob:none origin "$SDKS_COMMIT"
+          git -C "$sdks" checkout -q FETCH_HEAD
+          mv "$sdks/iPhoneOS16.5.sdk" "$THEOS/sdks/"
+
+      - name: Build
+        run: bash build.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: WhoscallFix
+          path: dist/
+          if-no-files-found: error
+
+      - name: Publish Release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^Version: *//p' control)
+          tag="v$version"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "WhoscallFix $version" --notes-file release-notes.md
+          fi
+          gh release upload "$tag" dist/* --clobber
